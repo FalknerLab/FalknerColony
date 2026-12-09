@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falkner Lab Animal Colony</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<h1>Falkner Lab Animal Colony</h1>
+<div class="sub" id="lastUpdate"></div>
+<div class="modes" id="views" role="group" aria-label="Which cages">
+  <button id="viewOverview">Overview</button>
+  <button id="viewColony" class="on">Cages</button>
+  <button id="viewBreeders">Matings</button>
+  <button id="viewLitters">Litters</button>
+  <button id="viewLineage">Lineage</button>
+  <button id="viewArchive">Archive</button>
+</div>
+<div class="sub" id="viewSub">Drop photos of cage cards. Claude reads each card and adds a row. Everyone with access sees the same table, live.</div>
+<div id="conn">Connecting…</div>
+
+<div class="modes" id="modeBar" role="group" aria-label="Photo action">
+  <button id="modeAdd" class="on">Add cages</button>
+  <button id="modeRm">Remove cages</button>
+  <button id="modeGt">Update genotype</button>
+</div>
+<div id="drop" tabindex="0">
+  <div id="dropMain"><b>Drop cage card photos here</b> or click to choose</div>
+  <div class="mute" id="dropSub" style="font-size:12px;margin-top:6px">Several photos at once is fine. A photo with two cards adds two rows.</div>
+  <input id="file" type="file" accept="image/*" multiple hidden>
+</div>
+<div id="confirm"></div>
+<div id="status"></div>
+
+<div class="bar">
+  <button id="addRow">+ Add blank row</button>
+  <button id="dlX" class="primary">Download .xlsx</button>
+  <button id="dlC">Download .csv</button>
+  <button id="clear">Clear all</button>
+  <span class="count" id="count"></span>
+</div>
+<div id="filters" aria-label="Filters"></div>
+<div id="legend" aria-label="Genotype colors"></div>
+<div id="overview" aria-live="polite"></div>
+<div id="lineage" aria-live="polite"></div>
+<div class="wrap" id="tableWrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+<div class="note">Filters only hide rows on your screen; downloads still include every cage. Edits save automatically and show up for everyone. Check handwritten fields against the physical card. Re-reading a card with an existing cage ID replaces that row, but keeps the Room Location, Rack Number and Column you chose. Those three aren't read from photos.</div>
+
+<div id="splitModal"></div>
+<script src="js/config.js"></script>
+<script src="js/dates.js"></script>
+<script src="js/stamp.js"></script>
+<script src="js/genotype.js"></script>
+<script src="js/filters.js"></script>
+<script src="js/table.js"></script>
+<script src="js/store.js"></script>
+<script src="js/split.js"></script>
+<script src="js/litters.js"></script>
+<script src="js/breeders.js"></script>
+<script src="js/genotype_update.js"></script>
+<script src="js/parse_cards.js"></script>
+<script src="js/ocr_cloud.js"></script>
+<script src="js/photos.js"></script>
+<script src="js/location.js"></script>
+<script src="js/wean.js"></script>
+<script src="js/overview.js"></script>
+<script src="js/export.js"></script>
+<script src="js/lineage.js"></script>
+<script src="js/archive.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
