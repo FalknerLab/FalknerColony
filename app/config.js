@@ -9,6 +9,6 @@
 // While any value is blank, the page asks for it and keeps it in this browser only.
 export const CONFIG = {
   CLIENT_ID: '676755413134-00ttdalmvio7fkp7eprvs27dcdb3om84.apps.googleusercontent.com',
-  API_KEY: '',
+  API_KEY: 'AIzaSyDFX3OoS2x6Y_RA3YfeSSThZBaLDb6M_98',
   APP_ID: '676755413134',
 };
