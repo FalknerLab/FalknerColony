@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Falkner Colony</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Falkner Colony</h1>
+    <span id="who"></span>
+    <button id="signin" hidden>Sign in with Google</button>
+    <button id="signout" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <section id="setup" hidden>
+      <h2>Google settings</h2>
+      <p>Not set in <code>config.js</code> yet. Paste them here; they're kept in this browser only.</p>
+      <label>OAuth client ID <input id="cfg-client" size="80"></label>
+      <label>API key <input id="cfg-key" size="50"></label>
+      <label>Project number <input id="cfg-app" size="20"></label>
+      <button id="cfg-save">Save</button>
+    </section>
+
+    <section id="pick" hidden>
+      <h2>Colony Sheet</h2>
+      <p>Paste the colony Sheet link (from the lab), then confirm it in Google's file picker.</p>
+      <input id="sheet-url" size="80" placeholder="https://docs.google.com/spreadsheets/d/…">
+      <button id="sheet-open">Open</button>
+    </section>
+
+    <section id="sheet" hidden>
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-meta"></p>
+      <nav id="tabs"></nav>
+      <div id="grid"></div>
+      <p><button id="sheet-change">Use a different Sheet</button></p>
+    </section>
+
+    <p id="status">Loading…</p>
+  </main>
+
+  <footer>Minimal example (v2 M0/M1). Data stays in Google Drive; nothing is sent to GitHub.</footer>
+</body>
+</html>

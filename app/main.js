@@ -1,0 +1,231 @@
+// Falkner Colony v2: minimal example.
+// Sign in with Google (drive.file scope), pick the colony Sheet with the Google Picker,
+// then read its tabs and show the first rows of each. Read-only.
+import { CONFIG } from './config.js';
+
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
+const SS = { token: 'fc.token' };
+const $ = (id) => document.getElementById(id);
+
+let token = null;
+let tokenClient = null;
+
+// ---------- config ----------
+function config() {
+  const local = JSON.parse(localStorage.getItem(LS.cfg) || '{}');
+  return {
+    CLIENT_ID: CONFIG.CLIENT_ID || local.CLIENT_ID || '',
+    API_KEY: CONFIG.API_KEY || local.API_KEY || '',
+    APP_ID: CONFIG.APP_ID || local.APP_ID || '',
+  };
+}
+const configured = (c) => c.CLIENT_ID && c.API_KEY && c.APP_ID;
+
+// ---------- UI helpers ----------
+function status(msg, error = false) {
+  $('status').textContent = msg;
+  $('status').className = error ? 'error' : '';
+}
+function show(...ids) {
+  for (const id of ['setup', 'pick', 'sheet']) $(id).hidden = !ids.includes(id);
+}
+
+// ---------- Google API calls ----------
+async function api(url) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) { forgetToken(); throw Object.assign(new Error('Sign-in expired'), { status: 401 }); }
+  if (!res.ok) throw Object.assign(new Error(`${res.status} ${res.statusText}`), { status: res.status });
+  return res.json();
+}
+
+function sheetIdFrom(text) {
+  const m = String(text).match(/\/d\/([a-zA-Z0-9_-]{20,})/) || String(text).match(/^([a-zA-Z0-9_-]{20,})$/);
+  return m ? m[1] : null;
+}
+
+// ---------- sign-in ----------
+function waitFor(test) {
+  return new Promise((resolve) => {
+    const t = setInterval(() => { if (test()) { clearInterval(t); resolve(); } }, 50);
+  });
+}
+
+function saveToken(resp) {
+  token = resp.access_token;
+  sessionStorage.setItem(SS.token, JSON.stringify({ t: token, exp: Date.now() + (resp.expires_in - 60) * 1000 }));
+}
+function forgetToken() {
+  token = null;
+  sessionStorage.removeItem(SS.token);
+}
+function restoreToken() {
+  const s = JSON.parse(sessionStorage.getItem(SS.token) || 'null');
+  if (s && s.exp > Date.now()) token = s.t;
+}
+
+function signIn() {
+  return new Promise((resolve, reject) => {
+    tokenClient.callback = (resp) => (resp.error ? reject(new Error(resp.error)) : (saveToken(resp), resolve()));
+    tokenClient.error_callback = (err) => reject(new Error(err.message || err.type));
+    tokenClient.requestAccessToken();
+  });
+}
+
+async function showUser() {
+  const { user } = await api('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)');
+  $('who').textContent = `${user.displayName} (${user.emailAddress})`;
+  $('signin').hidden = true;
+  $('signout').hidden = false;
+}
+
+// ---------- Picker (grants drive.file access to the chosen Sheet) ----------
+async function pickSheet(presetId) {
+  const c = config();
+  await waitFor(() => window.gapi);
+  await new Promise((r) => gapi.load('picker', r));
+  return new Promise((resolve) => {
+    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
+    if (presetId) view.setFileIds(presetId);
+    new google.picker.PickerBuilder()
+      .addView(view)
+      .setOAuthToken(token)
+      .setDeveloperKey(c.API_KEY)
+      .setAppId(c.APP_ID)
+      .setCallback((data) => {
+        if (data.action === google.picker.Action.PICKED) resolve(data.docs[0].id);
+        else if (data.action === google.picker.Action.CANCEL) resolve(null);
+      })
+      .build()
+      .setVisible(true);
+  });
+}
+
+// ---------- Sheet view ----------
+async function loadSheet(id) {
+  status('Reading the Sheet…');
+  const [file, ss] = await Promise.all([
+    api(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,modifiedTime,ownedByMe,capabilities(canEdit)&supportsAllDrives=true`),
+    api(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties(title,gridProperties)`),
+  ]);
+  $('sheet-title').textContent = ss.properties.title;
+  const role = file.ownedByMe ? 'owner' : file.capabilities.canEdit ? 'editor' : 'viewer';
+  $('sheet-meta').textContent = `Your access: ${role} · last modified ${new Date(file.modifiedTime).toLocaleString()}`;
+
+  const tabs = $('tabs');
+  tabs.replaceChildren();
+  for (const s of ss.sheets) {
+    const b = document.createElement('button');
+    b.textContent = s.properties.title;
+    b.onclick = () => showTab(id, s.properties.title, b);
+    tabs.append(b);
+  }
+  show('sheet');
+  status('');
+  if (tabs.firstChild) tabs.firstChild.click();
+}
+
+async function showTab(id, title, btn) {
+  for (const b of $('tabs').children) b.classList.toggle('on', b === btn);
+  status(`Reading “${title}”…`);
+  const range = encodeURIComponent(`'${title.replace(/'/g, "''")}'!A1:Z51`);
+  const { values = [] } = await api(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${range}`);
+  const table = document.createElement('table');
+  values.forEach((row, i) => {
+    const tr = table.insertRow();
+    for (const v of row) {
+      const cell = document.createElement(i === 0 ? 'th' : 'td');
+      cell.textContent = v;
+      tr.append(cell);
+    }
+  });
+  $('grid').replaceChildren(values.length ? table : 'This tab is empty.');
+  status(`${Math.max(values.length - 1, 0)} row(s) shown (first 50 at most).`);
+}
+
+// ---------- flow ----------
+async function openSheet(id, { pick = false } = {}) {
+  try {
+    if (pick) {
+      const picked = await pickSheet(id);
+      if (!picked) { status('No Sheet chosen.'); return; }
+      id = picked;
+    }
+    localStorage.setItem(LS.sheet, id);
+    await loadSheet(id);
+  } catch (e) {
+    if (e.status === 401) return start();
+    if (e.status === 403 || e.status === 404) {
+      $('sheet-url').value = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+      show('pick');
+      status(pick
+        ? `You don't have access to this Sheet with ${$('who').textContent}. Ask the lab admin to add you to the lab group, or sign in with another account.`
+        : 'Confirm the colony Sheet in the file picker to let the app open it.', pick);
+      return;
+    }
+    status(`Error: ${e.message}`, true);
+  }
+}
+
+async function start() {
+  const c = config();
+  if (!configured(c)) {
+    $('cfg-client').value = c.CLIENT_ID;
+    $('cfg-key').value = c.API_KEY;
+    $('cfg-app').value = c.APP_ID;
+    show('setup');
+    status('');
+    return;
+  }
+
+  await waitFor(() => window.google?.accounts?.oauth2);
+  tokenClient ??= google.accounts.oauth2.initTokenClient({ client_id: c.CLIENT_ID, scope: SCOPE, callback: () => {} });
+
+  restoreToken();
+  if (!token) {
+    show();
+    $('signin').hidden = false;
+    $('signout').hidden = true;
+    $('who').textContent = '';
+    status('Sign in with the Google account you use for the lab group.');
+    return;
+  }
+
+  try { await showUser(); } catch (e) { if (e.status === 401) return start(); throw e; }
+
+  const fromHash = sheetIdFrom(new URLSearchParams(location.hash.slice(1)).get('sheet') || '');
+  if (fromHash) history.replaceState(null, '', location.pathname);
+  const saved = fromHash || localStorage.getItem(LS.sheet);
+  if (saved) return openSheet(saved, { pick: !!fromHash });
+  show('pick');
+  status('');
+}
+
+// ---------- events ----------
+$('signin').onclick = () => signIn().then(start).catch((e) => status(`Sign-in failed: ${e.message}`, true));
+$('signout').onclick = () => {
+  if (token) google.accounts.oauth2.revoke(token, () => {});
+  forgetToken();
+  start();
+};
+$('cfg-save').onclick = () => {
+  localStorage.setItem(LS.cfg, JSON.stringify({
+    CLIENT_ID: $('cfg-client').value.trim(),
+    API_KEY: $('cfg-key').value.trim(),
+    APP_ID: $('cfg-app').value.trim(),
+  }));
+  start();
+};
+$('sheet-open').onclick = () => {
+  const id = sheetIdFrom($('sheet-url').value.trim());
+  if (!id) return status('That doesn\'t look like a Google Sheet link.', true);
+  openSheet(id, { pick: true });
+};
+$('sheet-change').onclick = () => {
+  localStorage.removeItem(LS.sheet);
+  $('sheet-url').value = '';
+  show('pick');
+  status('');
+};
+
+start().catch((e) => status(`Error: ${e.message}`, true));
