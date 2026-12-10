@@ -14,7 +14,7 @@ What replaces each part of v1's artifact runtime (`window.claude`):
 | v1 relied on | v2 replaces it with |
 |---|---|
 | `claude.use("db")`: shared live store | A Google Sheet on Drive, read and written from the browser with Google's APIs |
-| `claude.use("user")`: identity, can edit, admin | Google sign-in. Edit rights are the Sheet's own Drive sharing (viewer / editor / owner) |
+| `claude.use("user")`: identity, can edit, admin | Google sign-in (any Google account). Edit rights come from the Sheet's Drive sharing: members of the lab's Google Group can edit; the owner is the admin |
 | `claude.use("sample")`: Claude reads photos | Hosted reader function → Claude API |
 | `claude.use("downloads")` | Client-side `.xlsx` / `.csv` generation (SheetJS, kept in the repo instead of loaded from a CDN) |
 | Share menu on claude.ai | Sharing the Google Sheet (and the app files) with lab members |
@@ -89,10 +89,41 @@ meta       key, value     (schema_version, room/rack/column choices, genotype co
 - **Live updates:** browsers can't receive push messages from Sheets. Every ~15 s, the app makes a cheap Drive request for the file's `modifiedTime`, and reloads the data only when that time has changed. This stays well inside Google's per-user limit (60 Sheets requests a minute).
 - **Multi-step actions** (wean: create cages + mark litter; split; new mating from MOC/FOC) write all their rows in one `batchUpdate` where possible, then one `events` entry. Sheets has no transactions, so the code orders steps so that a half-finished action can be seen and finished on retry.
 
+### Sharing (decided 2026-12-10)
+The colony Sheet is owned by the lab's Google account, which is not a Princeton account. The Sheet is **private, with link sharing off**. It is shared by name with a **Google Group** for the lab (made at groups.google.com, which is free with any Google account), and the group has editor access.
+
+- **Adding or removing someone** means adding them to the group or removing them from it. The Sheet's sharing never changes. Members can use any Google account, Princeton or personal.
+- **Why:** only people in the group can open the Sheet, so a leaked link is harmless, and every edit in version history carries a name.
+- **Rejected:**
+  - **"Anyone at Princeton with the link can edit":** the Sheet isn't on a Princeton account, so that option isn't available.
+  - **A public "anyone with the link can edit" Sheet:** the app needs Google sign-in to write anyway (the Sheets API only writes with a user's OAuth token, never with an API key), so a public link would only help people editing the Sheet directly without signing in. It would also expose lab members' names, protocols and room/rack locations to anyone who gets the link, and backups can't undo that.
+- **Read-only access**, if anyone needs it, means sharing the Sheet with them by name as a viewer, or with a second group.
+- **Group settings:** only the group's owners can add members, and nobody can join without approval.
+- **The Sheet ID** isn't a key on its own, since access needs group membership, but it still stays out of the repo (no colony details in a public repo). It isn't in `config.js`: each user's browser stores it after the first sign-in.
+
 ### Sign-in and permissions
-- Google Identity Services, in the browser, asks for a token with the **`drive.file`** scope. That scope covers only files the app created or the user picked, so the app can't see the rest of anyone's Drive. Each user picks the colony Sheet once with the Google Picker, and the app remembers the file ID.
-- **Roles come from Drive sharing:** viewers can read and download, editors can change data, the owner (lab admin) can also permanently delete archived rows. The app reads `capabilities.canEdit` for the file and hides edit controls for viewers. Google enforces this anyway.
-- Setup needs one Google Cloud project with an OAuth **Web** client ID whose authorized JavaScript origins are `https://<account>.github.io` and `http://localhost:8642`. If Princeton's Google Workspace allows "Internal" apps, use that type and Google's app-verification review isn't needed.
+- Google Identity Services, in the browser, asks for a token with the **`drive.file`** scope. That scope covers only files the app created or the user picked, so the app can't see the rest of anyone's Drive.
+- **First run:** the user pastes the colony Sheet link (from the lab channel) into the app, or opens the app with `#sheet=<id>`. The app then opens the Google Picker preset to that file (`DocsView.setFileIds`), so the user only has to confirm it. The app remembers the file ID. A file shared through a group doesn't always show up in a member's "Shared with me" list, which is why the app presets it.
+- **Roles:**
+  - **Group members** are editors and can change data.
+  - **Viewers**, if any, can read and download. The app reads `capabilities.canEdit` for the file and hides edit controls when it's false.
+  - **The owner** (the lab's Google account) can also permanently delete archived rows. The app checks `ownedByMe` for that.
+  - Google enforces all of this anyway.
+- **No access:** if the Sheet won't open for a signed-in user (Google returns 403 or 404), the app says "You don't have access to the colony Sheet: ask the lab admin to add you to the lab group" and shows which account is signed in. That covers someone who signed in with the wrong account.
+- **Cloud project:** setup needs one Google Cloud project, owned by the lab's Google account, with an OAuth **Web** client ID whose authorized JavaScript origins are `https://<account>.github.io` and `http://localhost:8642`.
+  - Because it's not a Workspace account, the OAuth app is "External".
+  - Leave it in "Testing" only while developing, since Testing mode needs every user listed as a test user (up to 100).
+  - Then publish it to "In production". `drive.file` is a non-sensitive scope, so this shouldn't need Google's security review, but confirm it during M1.
+
+### Backups
+Any editor can make a mistake, so the owner runs a nightly backup that editors can't touch. The script is `tools/backup_sheet.gs`, a Google Apps Script set up in the owner's account. Setup steps are at the top of the file.
+
+- Every night (~2 am) it copies the Sheet into a backup folder only the owner can access, and sets each copy to private. It skips the copy when the Sheet hasn't changed since the last backup.
+- It keeps every copy for 30 days, then the oldest copy of each month for 24 months. Pruned copies go to the owner's Drive trash, which keeps them another 30 days.
+- If a run fails, Apps Script emails the owner (the trigger's default failure notification).
+- **Restoring:**
+  - For a few cells or rows, use the live Sheet's version history (File → Version history), or copy the values over from a backup.
+  - For the whole Sheet, copy each tab's values from a backup into the live Sheet. Don't swap the live file for a backup copy: that changes the Sheet ID, and everyone would have to pick the Sheet again.
 
 ### Photos
 Original photos are uploaded to a `photos/` folder next to the Sheet, and each row stores the Drive file ID. This is optional per lab preference, since photos use Drive quota.
@@ -124,7 +155,7 @@ browser: review screen (proposed rows / diffs, editable) ─▶ Apply ─▶ She
   - `store/`: a `Store` interface (`load`, `subscribe`, `insert`, `update`, `archive`, `restore`, `purge`). It has two implementations: `SheetsStore` (Google) and `MemoryStore` (tests and offline demo).
   - `reader/`: posts photos to the reader function. `FakeReader` returns fixture JSON for tests and demos.
   - `ui/`: one module per tab (Overview, Cages, Matings, Litters, Lineage, Archive), the review screen and the shared table component. v1's `table.js`, `filters.js` and `genotype.js` are the visual reference.
-- **Config** (`app/config.js`): Google client ID, colony Sheet ID (after Picker) and reader URL. None of these are secrets.
+- **Config** (`app/config.js`): Google client ID and reader URL. These aren't secrets. The colony Sheet ID is **not** in config, to keep colony details out of the public repo. It's kept only in each user's browser (localStorage) after the first sign-in.
 
 ## 6. Project layout
 
@@ -140,6 +171,7 @@ reader/                  hosted function (Python)
 tools/
   serve                       development server: app/ on http://localhost:8642
   init_sheet.js               creates a new, empty colony Sheet with all tabs and headers
+  backup_sheet.gs             Apps Script, run by the Sheet owner: nightly private backups
 tests/                   domain unit tests, store tests against MemoryStore, a few Playwright e2e
 docs/
 legacy/                  v1 code, moved here once v2 reaches parity
@@ -164,7 +196,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 | Milestone | Delivers | v1 reference |
 |---|---|---|
 | M0 Skeleton | GitHub repo(s), `app/` shell, MemoryStore, test setup, Pages workflow publishing a "hello" page | — |
-| M1 Google | Cloud project + OAuth client, sign-in, Picker, `init_sheet`, SheetsStore load/write/poll, roles from Drive | `main.js`, `store.js`, `stamp.js` |
+| M1 Google | Cloud project + OAuth client, sign-in, Picker, `init_sheet`, SheetsStore load/write/poll, roles from Drive, nightly backup script installed by the owner | `main.js`, `store.js`, `stamp.js` |
 | M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
 | M3 Photos | Reader function deployed, Add/Remove from photos with review, location prompt, eval | `photos.js`, `location.js` |
 | M4 Breeding | Matings (MOC/FOC photos), litters, wean, split | `breeders.js`, `litters.js`, `wean.js`, `split.js` |
@@ -175,8 +207,8 @@ The colony starts from a **fresh, empty Sheet** made by `init_sheet.js`. Nothing
 
 ## 10. Open questions
 
-- Does Princeton's Google Workspace allow creating a Cloud project and an "Internal" OAuth app? If not, a personal Google Cloud project works, but users see an "unverified app" screen until it's verified.
-- Who owns the colony Sheet (the PI or a lab account) and the Cloud project's billing for the reader? Is a monthly cap wanted?
+- Can the External OAuth app be published with `drive.file` alone, without an "unverified app" screen? The Picker may need its own API key and app ID; check both in M1.
+- The lab's Google account owns the Sheet and the Cloud project. Who pays the Cloud project's billing for the reader, and is a monthly cap wanted?
 - Should original photos be kept on Drive, or discarded after reading?
-- Which GitHub account or organization owns the Pages site? That sets the URL (`<account>.github.io`) registered with Google.
+- ~~Which GitHub account owns the Pages site?~~ Decided: `FalknerLab`, so the origin registered with Google is `https://falknerlab.github.io`.
 - Should individual animals (ear tags) be searchable records, or stay as text per cage?
