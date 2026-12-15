@@ -20,7 +20,7 @@ function config() {
     APP_ID: CONFIG.APP_ID || local.APP_ID || '',
   };
 }
-const configured = (c) => c.CLIENT_ID && c.API_KEY && c.APP_ID;
+const configured = (c) => c.CLIENT_ID && c.APP_ID;
 
 // ---------- UI helpers ----------
 function status(msg, error = false) {
@@ -87,10 +87,11 @@ async function pickSheet(presetId) {
   return new Promise((resolve) => {
     const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
     if (presetId) view.setFileIds(presetId);
-    new google.picker.PickerBuilder()
+    const builder = new google.picker.PickerBuilder()
       .addView(view)
-      .setOAuthToken(token)
-      .setDeveloperKey(c.API_KEY)
+      .setOAuthToken(token);
+    if (c.API_KEY) builder.setDeveloperKey(c.API_KEY); // optional: try the Picker with only the OAuth token
+    builder
       .setAppId(c.APP_ID)
       .setCallback((data) => {
         if (data.action === google.picker.Action.PICKED) resolve(data.docs[0].id);
