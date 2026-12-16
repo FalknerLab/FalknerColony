@@ -1,7 +1,8 @@
 // Falkner Colony v2: minimal example.
 // Sign in with Google (drive.file scope), pick the colony Sheet with the Google Picker,
-// then read its tabs and show the first rows of each. Read-only.
+// then read its tabs and show the first rows of each. An empty Sheet can be set up with the colony tabs.
 import { CONFIG } from './config.js';
+import { initSheet, inspectSheet } from './init_sheet.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
@@ -10,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 
 let token = null;
 let tokenClient = null;
+let userEmail = '';
 
 // ---------- config ----------
 function config() {
@@ -32,10 +34,18 @@ function show(...ids) {
 }
 
 // ---------- Google API calls ----------
-async function api(url) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+// GET, or POST when a JSON body is given.
+async function api(url, body) {
+  const res = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
   if (res.status === 401) { forgetToken(); throw Object.assign(new Error('Sign-in expired'), { status: 401 }); }
-  if (!res.ok) throw Object.assign(new Error(`${res.status} ${res.statusText}`), { status: res.status });
+  if (!res.ok) {
+    const detail = await res.json().then((j) => j.error?.message).catch(() => '');
+    throw Object.assign(new Error(`${res.status} ${detail || res.statusText}`), { status: res.status });
+  }
   return res.json();
 }
 
@@ -74,6 +84,7 @@ function signIn() {
 
 async function showUser() {
   const { user } = await api('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)');
+  userEmail = user.emailAddress;
   $('who').textContent = `${user.displayName} (${user.emailAddress})`;
   $('signin').hidden = true;
   $('signout').hidden = false;
@@ -110,13 +121,17 @@ async function pickSheet(presetId) {
 // ---------- Sheet view ----------
 async function loadSheet(id) {
   status('Reading the Sheet…');
-  const [file, ss] = await Promise.all([
+  const [file, ss, check] = await Promise.all([
     api(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,modifiedTime,ownedByMe,capabilities(canEdit)&supportsAllDrives=true`),
     api(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties(title,gridProperties)`),
+    inspectSheet(api, id),
   ]);
   $('sheet-title').textContent = ss.properties.title;
   const role = file.ownedByMe ? 'owner' : file.capabilities.canEdit ? 'editor' : 'viewer';
   $('sheet-meta').textContent = `Your access: ${role} · last modified ${new Date(file.modifiedTime).toLocaleString()}`;
+  // An empty Sheet can be set up with the colony tabs, by anyone who can edit it.
+  $('init').hidden = !(check.empty && file.capabilities.canEdit);
+  $('init-run').onclick = () => runInit(id);
 
   const tabs = $('tabs');
   tabs.replaceChildren();
@@ -147,6 +162,21 @@ async function showTab(id, title, btn) {
   });
   $('grid').replaceChildren(values.length ? table : 'This tab is empty.');
   status(`${Math.max(values.length - 1, 0)} row(s) shown (first 50 at most).`);
+}
+
+async function runInit(id) {
+  if (!confirm('Create the colony tabs and column names in this Sheet? Its empty tab(s) will be replaced.')) return;
+  $('init-run').disabled = true;
+  status('Setting up the colony tabs…');
+  try {
+    await initSheet(api, id, userEmail);
+    await loadSheet(id);
+    status('Colony tabs created.');
+  } catch (e) {
+    status(`Setup failed: ${e.message}`, true);
+  } finally {
+    $('init-run').disabled = false;
+  }
 }
 
 // ---------- flow ----------

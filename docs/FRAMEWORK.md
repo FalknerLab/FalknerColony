@@ -1,6 +1,6 @@
 # Falkner Colony v2 — framework outline
 
-Status: draft, revised 2026-12-16. A minimal, read-only example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, showing its tabs. The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
+Status: draft, revised 2026-12-16. A minimal example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, setting up an empty Sheet with the colony tabs, showing its tabs (read-only). The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
 
 ## 1. Requirements
 
@@ -166,6 +166,7 @@ browser: review screen (proposed rows / diffs, editable) ─▶ Apply ─▶ She
 ```
 app/                     everything the browser loads
   index.html, config.js
+  schema.js, init_sheet.js    tab/column layout, and in-app setup of an empty colony Sheet
   domain/  store/  reader/  ui/  styles/  vendor/
 reader/                  hosted function (Python)
   main.py, prompts.py, schemas.py, requirements.txt, eval.py
@@ -174,7 +175,6 @@ reader/                  hosted function (Python)
   test.yml                    runs the tests on every push and pull request
 tools/
   serve                       development server: app/ on http://localhost:8642
-  init_sheet.js               creates a new, empty colony Sheet with all tabs and headers
   backup_sheet.gs             Apps Script, run by the Sheet owner: nightly private backups
 tests/                   domain unit tests, store tests against MemoryStore, a few Playwright e2e
 docs/
@@ -207,7 +207,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 | M5 Views | Overview, Lineage, genotype-chart update | `overview.js`, `lineage.js`, `genotype_update.js` |
 | M6 Rollout | Share the Sheet with the lab, announce the Pages URL, v1 → `legacy/` | — |
 
-The colony starts from a **fresh, empty Sheet** made by `init_sheet.js`. Nothing is imported from v1; cages are added by hand or, from M3, from photos. After M2 the lab can already start entering cages, even before photo reading exists.
+The colony starts from a **fresh, empty Sheet**. When the app opens a Sheet with no data in it, an editor can click **Set up colony tabs**: `app/init_sheet.js` creates every tab from `app/schema.js` with its column names in one atomic `batchUpdate`, and refuses if any tab has data. It runs in the browser rather than as a Node tool, because the app already has the user's `drive.file` access to the picked Sheet. Nothing is imported from v1; cages are added by hand or, from M3, from photos. After M2 the lab can already start entering cages, even before photo reading exists.
 
 ## 10. Open questions
 
