@@ -1,5 +1,11 @@
 # Falkner Lab Animal Colony
 
+**Open the app: [falknerlab.github.io/FalknerColony](https://falknerlab.github.io/FalknerColony/)**
+(sign in with the Google account you use for the lab group).
+
+> The text below describes v1, the original Claude artifact. The v2 app at the link above is being rebuilt;
+> see [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
+
 A web app for tracking mouse cages from photos of cage cards. It runs entirely in the browser as a Claude artifact:
 no server, no install, nothing to run locally. Everyone with access sees the same data, live.
 
