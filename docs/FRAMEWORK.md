@@ -1,6 +1,6 @@
 # Falkner Colony v2 — framework outline
 
-Status: draft, revised 2026-12-10. The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
+Status: draft, revised 2026-12-16. A minimal, read-only example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, showing its tabs. The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
 
 ## 1. Requirements
 
@@ -103,14 +103,18 @@ The colony Sheet is owned by the lab's Google account, which is not a Princeton 
 
 ### Sign-in and permissions
 - Google Identity Services, in the browser, asks for a token with the **`drive.file`** scope. That scope covers only files the app created or the user picked, so the app can't see the rest of anyone's Drive.
-- **First run:** the user pastes the colony Sheet link (from the lab channel) into the app, or opens the app with `#sheet=<id>`. The app then opens the Google Picker preset to that file (`DocsView.setFileIds`), so the user only has to confirm it. The app remembers the file ID. A file shared through a group doesn't always show up in a member's "Shared with me" list, which is why the app presets it.
+- **First run:** the user pastes the colony Sheet link (from the lab channel) into the app, or opens the app with `#sheet=<id>`, then picks the Sheet in the Google Picker. Picking it is what grants the app `drive.file` access to that one file. The app remembers the file ID in the browser, so later visits only need sign-in.
+  - **The picker has three tabs:** "From link" (`DocsView.setFileIds` with the pasted ID), "Shared with me" and "All my Sheets".
+  - **The browse tabs are required.** Tested 2026-12-16: for the group-shared colony Sheet, the "From link" tab showed "No spreadsheets", even though the signed-in account could open the Sheet. The user found it under the browse tabs. Don't go back to a preset-only picker.
+  - **No API key:** the Picker runs with the user's OAuth token plus the app ID (the Cloud project number). `setDeveloperKey` is called only if `config.js` sets an `API_KEY`. A key made for this project was rejected by the Picker as "The API developer key is invalid", and the Picker worked once the key was removed. That key has since been deleted.
 - **Roles:**
   - **Group members** are editors and can change data.
   - **Viewers**, if any, can read and download. The app reads `capabilities.canEdit` for the file and hides edit controls when it's false.
   - **The owner** (the lab's Google account) can also permanently delete archived rows. The app checks `ownedByMe` for that.
   - Google enforces all of this anyway.
 - **No access:** if the Sheet won't open for a signed-in user (Google returns 403 or 404), the app says "You don't have access to the colony Sheet: ask the lab admin to add you to the lab group" and shows which account is signed in. That covers someone who signed in with the wrong account.
-- **Cloud project:** setup needs one Google Cloud project, owned by the lab's Google account, with an OAuth **Web** client ID whose authorized JavaScript origins are `https://<account>.github.io` and `http://localhost:8642`.
+- **Cloud project:** setup needs one Google Cloud project, owned by the lab's Google account, with an OAuth **Web** client ID whose authorized JavaScript origins are `https://<account>.github.io` and `http://localhost:8642`. An origin has no path: the Pages site is served at `https://falknerlab.github.io/FalknerColony/`, but the origin to register is `https://falknerlab.github.io`.
+  - Enabled APIs: Google Drive API, Google Sheets API, Google Picker API. No API key is needed (see "First run").
   - Because it's not a Workspace account, the OAuth app is "External".
   - Leave it in "Testing" only while developing, since Testing mode needs every user listed as a test user (up to 100).
   - Then publish it to "In production". `drive.file` is a non-sensitive scope, so this shouldn't need Google's security review, but confirm it during M1.
@@ -155,7 +159,7 @@ browser: review screen (proposed rows / diffs, editable) ─▶ Apply ─▶ She
   - `store/`: a `Store` interface (`load`, `subscribe`, `insert`, `update`, `archive`, `restore`, `purge`). It has two implementations: `SheetsStore` (Google) and `MemoryStore` (tests and offline demo).
   - `reader/`: posts photos to the reader function. `FakeReader` returns fixture JSON for tests and demos.
   - `ui/`: one module per tab (Overview, Cages, Matings, Litters, Lineage, Archive), the review screen and the shared table component. v1's `table.js`, `filters.js` and `genotype.js` are the visual reference.
-- **Config** (`app/config.js`): Google client ID and reader URL. These aren't secrets. The colony Sheet ID is **not** in config, to keep colony details out of the public repo. It's kept only in each user's browser (localStorage) after the first sign-in.
+- **Config** (`app/config.js`): Google client ID, Cloud project number (the Picker's app ID) and, from M3, the reader URL. These aren't secrets. `API_KEY` stays empty (see §3 "First run"). The colony Sheet ID is **not** in config, to keep colony details out of the public repo. It's kept only in each user's browser (localStorage) after the first sign-in.
 
 ## 6. Project layout
 
@@ -207,7 +211,7 @@ The colony starts from a **fresh, empty Sheet** made by `init_sheet.js`. Nothing
 
 ## 10. Open questions
 
-- Can the External OAuth app be published with `drive.file` alone, without an "unverified app" screen? The Picker may need its own API key and app ID; check both in M1.
+- Can the External OAuth app be published with `drive.file` alone, without an "unverified app" screen? Still to check in M1. ~~Does the Picker need its own API key?~~ Answered 2026-12-16: no, only the app ID (project number). See §3 "First run".
 - The lab's Google account owns the Sheet and the Cloud project. Who pays the Cloud project's billing for the reader, and is a monthly cap wanted?
 - Should original photos be kept on Drive, or discarded after reading?
 - ~~Which GitHub account owns the Pages site?~~ Decided: `FalknerLab`, so the origin registered with Google is `https://falknerlab.github.io`.
