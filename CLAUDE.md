@@ -30,4 +30,4 @@ The repo will be public (GitHub Pages), so it must never contain colony data, re
 
 ## Tests
 
-There are no tests yet; v1's were removed. v2's test setup is described in `docs/FRAMEWORK.md` §8 (Python and Node are not installed on this machine yet).
+v2 tests live in `tests/` (v1's were removed). Python and Node aren't installed on this machine, so the tests run in a browser: start `tools/serve.ps1` (serves the repo on http://localhost:8642) and open `http://localhost:8642/tests/`, or load that URL in headless Edge with `--dump-dom` and read the `<pre id="out">` text. Details in `docs/FRAMEWORK.md` §8.

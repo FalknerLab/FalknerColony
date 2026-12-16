@@ -1,6 +1,6 @@
 # Falkner Colony v2 — framework outline
 
-Status: draft, revised 2026-12-16. A minimal example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, setting up an empty Sheet with the colony tabs, showing its tabs (read-only). The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
+Status: draft, revised 2026-12-16. A minimal example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, setting up an empty Sheet with the colony tabs, and a live, read-only view of the colony tables through `SheetsStore` (`app/store/`: load, insert, update with version check, archive, restore, purge, polling; writes are tested but not yet used by any screen). The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
 
 ## 1. Requirements
 
@@ -78,7 +78,7 @@ meta       key, value     (schema_version, room/rack/column choices, genotype co
 - **People must not reorder or insert rows by hand** in the Sheet. The app checks this (see below), and the `meta` tab warns against it. Protected ranges can enforce it.
 
 ### Reading, writing and staying live
-- **Load:** one `values.batchGet` reads every tab into memory and builds an index of `id → row number`. The last copy is cached in IndexedDB so the app opens instantly.
+- **Load:** one `values.batchGet` reads every tab into memory and builds an index of `id → row number`. Columns are found by their name in row 1, so their order in the Sheet doesn't matter. *Not built yet:* caching the last copy in IndexedDB so the app opens instantly.
 - **Write:**
   1. Re-read the target row.
   2. Check that its `id` matches and its `version` is unchanged.
@@ -174,9 +174,9 @@ reader/                  hosted function (Python)
   pages.yml                   publishes app/ to GitHub Pages on push to main
   test.yml                    runs the tests on every push and pull request
 tools/
-  serve                       development server: app/ on http://localhost:8642
+  serve.ps1                   development server (PowerShell, no Node needed): the repo on http://localhost:8642, app at /app/, tests at /tests/
   backup_sheet.gs             Apps Script, run by the Sheet owner: nightly private backups
-tests/                   domain unit tests, store tests against MemoryStore, a few Playwright e2e
+tests/                   in-browser runner (index.html, harness.js), store tests, fake Sheets API; later domain tests and a few Playwright e2e
 docs/
 legacy/                  v1 code, moved here once v2 reaches parity
 ```
@@ -185,13 +185,13 @@ legacy/                  v1 code, moved here once v2 reaches parity
 
 - **Lab users:** they open the GitHub Pages URL, sign in with Google and, the first time, pick the colony Sheet. Nothing is installed.
 - **Releasing:** merge to `main`. The Pages workflow publishes `app/` within a minute or two. Because there's no build step, what's in `app/` is exactly what users get.
-- **Developers:** serve `app/` on `http://localhost:8642` (any static server). Node.js is needed only for tests and linting (`npm test`, Playwright), not to run the app. The reader function needs Python and the Google Cloud CLI to deploy.
+- **Developers:** run `tools/serve.ps1` and open `http://localhost:8642/app/` (any static server on that port works). Node.js is needed only for tests and linting (`npm test`, Playwright), not to run the app. The reader function needs Python and the Google Cloud CLI to deploy.
 - **Test data:** development should point at a separate test Sheet, never the real colony Sheet. `config.js` picks the Sheet from what the user chose in the Picker, so a developer just picks the test one.
 
 ## 8. Testing
 
 - **Domain unit tests** (most coverage): wean, split, upsert-with-kept-location, lineage, date maths, card merging. These replace most of v1's Playwright scripts.
-- **Store tests:** the same suite runs against `MemoryStore`, plus a manual check against a throwaway test Sheet.
+- **Store tests** (`tests/store.test.js`): the same suite runs against `MemoryStore` and against `SheetsStore` on a fake Sheets API (`tests/fake_sheets_api.js`), plus a manual check against a throwaway test Sheet. Until Node is installed, the tests run in a browser: start `tools/serve.ps1` and open `http://localhost:8642/tests/` (or load it in headless Edge with `--dump-dom`). `tests/harness.js` is a tiny runner that will also work under Node.
 - **E2E:** Playwright drives the app with `MemoryStore` + `FakeReader` through photo drop → review → row appears.
 - **Reader:** pytest for schema/normalisation, plus the paid `eval.py` against real photos.
 

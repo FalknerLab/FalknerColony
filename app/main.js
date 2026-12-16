@@ -1,8 +1,10 @@
 // Falkner Colony v2: minimal example.
 // Sign in with Google (drive.file scope), pick the colony Sheet with the Google Picker,
-// then read its tabs and show the first rows of each. An empty Sheet can be set up with the colony tabs.
+// then read it through SheetsStore (live, read-only view). An empty Sheet can be set up with the colony tabs.
 import { CONFIG } from './config.js';
 import { initSheet, inspectSheet } from './init_sheet.js';
+import { SheetsStore } from './store/sheets.js';
+import { DATA_TABLES } from './store/rows.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
@@ -129,39 +131,75 @@ async function loadSheet(id) {
   $('sheet-title').textContent = ss.properties.title;
   const role = file.ownedByMe ? 'owner' : file.capabilities.canEdit ? 'editor' : 'viewer';
   $('sheet-meta').textContent = `Your access: ${role} · last modified ${new Date(file.modifiedTime).toLocaleString()}`;
+  closeStore();
+  $('tabs').replaceChildren();
+  $('grid').replaceChildren();
+  show('sheet');
+
   // An empty Sheet can be set up with the colony tabs, by anyone who can edit it.
   $('init').hidden = !(check.empty && file.capabilities.canEdit);
   $('init-run').onclick = () => runInit(id);
+  if (check.empty) { status(file.capabilities.canEdit ? '' : 'This Sheet is empty.'); return; }
 
+  // Read through the store; it re-checks the Sheet every 15 s and calls render() on changes.
+  store = new SheetsStore({
+    api, sheetId: id, user: userEmail,
+    onError: (e) => status(e.status === 401 ? 'Sign-in expired: sign in again to see live updates.' : `Couldn't check for updates: ${e.message}`, true),
+  });
+  await store.load();
   const tabs = $('tabs');
-  tabs.replaceChildren();
-  for (const s of ss.sheets) {
+  for (const t of VIEW_TABLES) {
     const b = document.createElement('button');
-    b.textContent = s.properties.title;
-    b.onclick = () => showTab(id, s.properties.title, b);
+    b.dataset.table = t;
+    b.onclick = () => { currentTable = t; render(); };
     tabs.append(b);
   }
-  show('sheet');
+  store.subscribe(render);
   status('');
-  if (tabs.firstChild) tabs.firstChild.click();
 }
 
-async function showTab(id, title, btn) {
-  for (const b of $('tabs').children) b.classList.toggle('on', b === btn);
-  status(`Reading “${title}”…`);
-  const range = encodeURIComponent(`'${title.replace(/'/g, "''")}'!A1:Z51`);
-  const { values = [] } = await api(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${range}`);
+const VIEW_TABLES = [...DATA_TABLES, 'events'];
+let store = null;
+let currentTable = 'cages';
+
+function closeStore() {
+  store?.stop();
+  store = null;
+}
+
+// Draws the current table from the store's snapshot (active rows; archived ones counted).
+function render() {
+  if (!store) return;
+  const snap = store.snapshot();
+  for (const b of $('tabs').children) {
+    const rows = snap[b.dataset.table];
+    b.textContent = `${b.dataset.table} (${rows.filter((r) => !r.archived_at).length})`;
+    b.classList.toggle('on', b.dataset.table === currentTable);
+  }
+  const all = snap[currentTable];
+  const active = all.filter((r) => !r.archived_at);
+  const rows = currentTable === 'events' ? active.slice(-50).reverse() : active.slice(0, 50);
+  const cols = store.headers[currentTable];
   const table = document.createElement('table');
-  values.forEach((row, i) => {
-    const tr = table.insertRow();
-    for (const v of row) {
-      const cell = document.createElement(i === 0 ? 'th' : 'td');
-      cell.textContent = v;
-      tr.append(cell);
-    }
-  });
-  $('grid').replaceChildren(values.length ? table : 'This tab is empty.');
-  status(`${Math.max(values.length - 1, 0)} row(s) shown (first 50 at most).`);
+  const head = table.createTHead().insertRow();
+  for (const c of cols) head.append(Object.assign(document.createElement('th'), { textContent: c }));
+  const body = table.createTBody();
+  for (const r of rows) {
+    const tr = body.insertRow();
+    for (const c of cols) tr.insertCell().textContent = r[c];
+  }
+  const archived = all.length - active.length;
+  const last = snap.events.at(-1);
+  $('grid').replaceChildren(
+    rows.length ? table : `No ${currentTable} yet.`,
+    Object.assign(document.createElement('p'), {
+      className: 'note',
+      textContent: [
+        `${active.length} row(s)${archived ? `, ${archived} archived` : ''}; showing ${currentTable === 'events' ? 'the latest' : 'the first'} 50 at most.`,
+        last ? `Last change: ${last.action} in ${last.table} by ${last.user}, ${new Date(last.at).toLocaleString()}.` : '',
+      ].join(' '),
+    }),
+  );
 }
 
 async function runInit(id) {
@@ -240,6 +278,7 @@ async function start() {
 // ---------- events ----------
 $('signin').onclick = () => signIn().then(start).catch((e) => status(`Sign-in failed: ${e.message}`, true));
 $('signout').onclick = () => {
+  closeStore();
   if (token) google.accounts.oauth2.revoke(token, () => {});
   forgetToken();
   start();
@@ -258,6 +297,7 @@ $('sheet-open').onclick = () => {
   openSheet(id, { pick: true });
 };
 $('sheet-change').onclick = () => {
+  closeStore();
   localStorage.removeItem(LS.sheet);
   $('sheet-url').value = '';
   show('pick');
