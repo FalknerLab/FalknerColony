@@ -99,11 +99,11 @@ The colony Sheet is owned by the lab's Google account, which is not a Princeton 
   - **A public "anyone with the link can edit" Sheet:** the app needs Google sign-in to write anyway (the Sheets API only writes with a user's OAuth token, never with an API key), so a public link would only help people editing the Sheet directly without signing in. It would also expose lab members' names, protocols and room/rack locations to anyone who gets the link, and backups can't undo that.
 - **Read-only access**, if anyone needs it, means sharing the Sheet with them by name as a viewer, or with a second group.
 - **Group settings:** only the group's owners can add members, and nobody can join without approval.
-- **The Sheet ID** isn't a key on its own, since access needs group membership, but it still stays out of the repo (no colony details in a public repo). It isn't in `config.js`: each user's browser stores it after the first sign-in.
+- **The Sheet ID** isn't a key on its own: only accounts in the lab group can open the Sheet. It is set in `config.js` (`SHEET_ID`), so the app always opens the colony Sheet; the user decided this (2026-12-16) over keeping it per browser.
 
 ### Sign-in and permissions
 - Google Identity Services, in the browser, asks for a token with the **`drive.file`** scope. That scope covers only files the app created or the user picked, so the app can't see the rest of anyone's Drive.
-- **First run:** the user pastes the colony Sheet link (from the lab channel) into the app, or opens the app with `#sheet=<id>`, then picks the Sheet in the Google Picker. Picking it is what grants the app `drive.file` access to that one file. The app remembers the file ID in the browser, so later visits only need sign-in.
+- **First run:** the app goes straight to the colony Sheet from `config.js`. The first time, the user confirms it in the Google Picker (a pasted link or `#sheet=<id>` is only used when `SHEET_ID` is blank). Picking it is what grants the app `drive.file` access to that one file, so later visits only need sign-in.
   - **The picker has three tabs:** "From link" (`DocsView.setFileIds` with the pasted ID), "Shared with me" and "All my Sheets".
   - **The browse tabs are required.** Tested 2026-12-16: for the group-shared colony Sheet, the "From link" tab showed "No spreadsheets", even though the signed-in account could open the Sheet. The user found it under the browse tabs. Don't go back to a preset-only picker.
   - **No API key:** the Picker runs with the user's OAuth token plus the app ID (the Cloud project number). `setDeveloperKey` is called only if `config.js` sets an `API_KEY`. A key made for this project was rejected by the Picker as "The API developer key is invalid", and the Picker worked once the key was removed. That key has since been deleted.
@@ -159,7 +159,7 @@ browser: review screen (proposed rows / diffs, editable) ─▶ Apply ─▶ She
   - `store/`: a `Store` interface (`load`, `subscribe`, `insert`, `update`, `archive`, `restore`, `purge`). It has two implementations: `SheetsStore` (Google) and `MemoryStore` (tests and offline demo).
   - `reader/`: posts photos to the reader function. `FakeReader` returns fixture JSON for tests and demos.
   - `ui/`: one module per tab (Overview, Cages, Matings, Litters, Lineage, Archive), the review screen and the shared table component. v1's `table.js`, `filters.js` and `genotype.js` are the visual reference.
-- **Config** (`app/config.js`): Google client ID, Cloud project number (the Picker's app ID) and, from M3, the reader URL. These aren't secrets. `API_KEY` stays empty (see §3 "First run"). The colony Sheet ID is **not** in config, to keep colony details out of the public repo. It's kept only in each user's browser (localStorage) after the first sign-in.
+- **Config** (`app/config.js`): Google client ID, Cloud project number (the Picker's app ID) and, from M3, the reader URL. These aren't secrets. `API_KEY` stays empty (see §3 "First run"). `SHEET_ID` is the colony Sheet: when set, the app always opens it and hides "Use a different Sheet".
 
 ## 6. Project layout
 

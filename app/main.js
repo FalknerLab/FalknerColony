@@ -9,6 +9,7 @@ import { DATA_TABLES } from './store/rows.js';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
 const SS = { token: 'fc.token' };
+const FIXED_SHEET = CONFIG.SHEET_ID || ''; // when set, the app always opens this Sheet
 const $ = (id) => document.getElementById(id);
 
 let token = null;
@@ -269,6 +270,7 @@ async function start() {
 
   const fromHash = sheetIdFrom(new URLSearchParams(location.hash.slice(1)).get('sheet') || '');
   if (fromHash) history.replaceState(null, '', location.pathname);
+  if (FIXED_SHEET) return openSheet(FIXED_SHEET);
   const saved = fromHash || localStorage.getItem(LS.sheet);
   if (saved) return openSheet(saved, { pick: !!fromHash });
   show('pick');
@@ -291,8 +293,17 @@ $('cfg-save').onclick = () => {
   }));
   start();
 };
+if (FIXED_SHEET) {
+  // Only the colony Sheet can be opened: no link to paste, no switching.
+  $('sheet-change').hidden = true;
+  $('sheet-url').hidden = true;
+  $('sheet-open').textContent = 'Open the colony Sheet';
+  $('sheet-url').value = `https://docs.google.com/spreadsheets/d/${FIXED_SHEET}/edit`;
+  $('pick-text').textContent = 'The first time, confirm the colony Sheet in Google\'s file picker so the app can open it. '
+    + 'If it isn\'t listed under "From link", look under "Shared with me".';
+}
 $('sheet-open').onclick = () => {
-  const id = sheetIdFrom($('sheet-url').value.trim());
+  const id = FIXED_SHEET || sheetIdFrom($('sheet-url').value.trim());
   if (!id) return status('That doesn\'t look like a Google Sheet link.', true);
   openSheet(id, { pick: true });
 };
