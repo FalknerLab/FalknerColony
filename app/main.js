@@ -85,11 +85,16 @@ async function pickSheet(presetId) {
   await waitFor(() => window.gapi);
   await new Promise((r) => gapi.load('picker', r));
   return new Promise((resolve) => {
-    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
-    if (presetId) view.setFileIds(presetId);
-    const builder = new google.picker.PickerBuilder()
-      .addView(view)
+    const P = google.picker;
+    const sheets = () => new P.DocsView(P.ViewId.SPREADSHEETS).setMode(P.DocsViewMode.LIST);
+    const builder = new P.PickerBuilder()
+      .enableFeature(P.Feature.SUPPORT_DRIVES)
       .setOAuthToken(token);
+    // Tab 1: the Sheet from the pasted link. Google sometimes can't find a file shared
+    // only through a group this way, so the next tabs let the user browse for it.
+    if (presetId) builder.addView(sheets().setFileIds(presetId).setLabel('From link'));
+    builder.addView(sheets().setOwnedByMe(false).setLabel('Shared with me'));
+    builder.addView(sheets().setLabel('All my Sheets'));
     if (c.API_KEY) builder.setDeveloperKey(c.API_KEY); // optional: try the Picker with only the OAuth token
     builder
       .setAppId(c.APP_ID)
