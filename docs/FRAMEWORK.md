@@ -202,7 +202,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 |---|---|---|
 | M0 Skeleton | GitHub repo(s), `app/` shell, MemoryStore, test setup, Pages workflow publishing a "hello" page | — |
 | M1 Google | Cloud project + OAuth client, sign-in, Picker, `init_sheet`, SheetsStore load/write/poll, roles from Drive, nightly backup script installed by the owner | `main.js`, `store.js`, `stamp.js` |
-| M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore (built 2026-12-22: `app/domain/`, `app/ui/cages.js`; not yet tried on a real Sheet) | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
+| M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore (built 2026-12-22: `app/domain/`, `app/ui/cages.js`; tried on the colony Sheet the same day) | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
 | M3 Photos | Reader function deployed, Add/Remove from photos with review, location prompt, eval | `photos.js`, `location.js` |
 | M4 Breeding | Matings (MOC/FOC photos), litters, wean, split | `breeders.js`, `litters.js`, `wean.js`, `split.js` |
 | M5 Views | Overview, Lineage, genotype-chart update | `overview.js`, `lineage.js`, `genotype_update.js` |
