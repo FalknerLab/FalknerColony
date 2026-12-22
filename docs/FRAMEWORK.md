@@ -1,6 +1,6 @@
 # Falkner Colony v2 — framework outline
 
-Status: draft, revised 2026-12-16. A minimal example is live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, picking the colony Sheet, setting up an empty Sheet with the colony tabs, and a live, read-only view of the colony tables through `SheetsStore` (`app/store/`: load, insert, update with version check, archive, restore, purge, polling; writes are tested but not yet used by any screen). The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
+Status: draft, revised 2026-12-22. Live at `https://falknerlab.github.io/FalknerColony/`: Google sign-in, the colony Sheet (fixed in `config.js`), setting up an empty Sheet, and the **Cages tab (M2)**: editable table saved through `SheetsStore` with version checks, Add cage, filters and search, sorting, genotype colours, archive / restore, owner-only permanent delete, Excel / CSV export. The other tables still have a plain read-only view. The v1 code in `index.html`, `js/`, `css/` is kept as a **reference spec**, not as code to port line by line.
 
 ## 1. Requirements
 
@@ -176,7 +176,7 @@ reader/                  hosted function (Python)
 tools/
   serve.ps1                   development server (PowerShell, no Node needed): the repo on http://localhost:8642, app at /app/, tests at /tests/
   backup_sheet.gs             Apps Script, run by the Sheet owner: nightly private backups
-tests/                   in-browser runner (index.html, harness.js), store tests, fake Sheets API; later domain tests and a few Playwright e2e
+tests/                   in-browser runner (index.html, harness.js), store tests, fake Sheets API, domain tests, Cages tab UI tests; later a few Playwright e2e
 docs/
 legacy/                  v1 code, moved here once v2 reaches parity
 ```
@@ -192,6 +192,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 
 - **Domain unit tests** (most coverage): wean, split, upsert-with-kept-location, lineage, date maths, card merging. These replace most of v1's Playwright scripts.
 - **Store tests** (`tests/store.test.js`): the same suite runs against `MemoryStore` and against `SheetsStore` on a fake Sheets API (`tests/fake_sheets_api.js`), plus a manual check against a throwaway test Sheet. Until Node is installed, the tests run in a browser: start `tools/serve.ps1` and open `http://localhost:8642/tests/` (or load it in headless Edge with `--dump-dom`). `tests/harness.js` is a tiny runner that will also work under Node.
+- **Cages tab tests** (`tests/domain.test.js`, `tests/cages_ui.test.js`): the domain rules (dates, genotype colours, Cage ID and date cleaning, duplicates, filters, sorting, export), and the real Cages UI module on a `MemoryStore` in the browser DOM: add, edit, two quick edits in one row, refused values, a conflicting change by someone else, archive / restore, owner-only delete, viewers, filters, sorting, CSV and Excel export.
 - **E2E:** Playwright drives the app with `MemoryStore` + `FakeReader` through photo drop → review → row appears.
 - **Reader:** pytest for schema/normalisation, plus the paid `eval.py` against real photos.
 
@@ -201,7 +202,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 |---|---|---|
 | M0 Skeleton | GitHub repo(s), `app/` shell, MemoryStore, test setup, Pages workflow publishing a "hello" page | — |
 | M1 Google | Cloud project + OAuth client, sign-in, Picker, `init_sheet`, SheetsStore load/write/poll, roles from Drive, nightly backup script installed by the owner | `main.js`, `store.js`, `stamp.js` |
-| M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
+| M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore (built 2026-12-22: `app/domain/`, `app/ui/cages.js`; not yet tried on a real Sheet) | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
 | M3 Photos | Reader function deployed, Add/Remove from photos with review, location prompt, eval | `photos.js`, `location.js` |
 | M4 Breeding | Matings (MOC/FOC photos), litters, wean, split | `breeders.js`, `litters.js`, `wean.js`, `split.js` |
 | M5 Views | Overview, Lineage, genotype-chart update | `overview.js`, `lineage.js`, `genotype_update.js` |

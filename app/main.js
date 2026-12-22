@@ -1,10 +1,11 @@
-// Falkner Colony v2: minimal example.
+// Falkner Colony v2.
 // Sign in with Google (drive.file scope), pick the colony Sheet with the Google Picker,
-// then read it through SheetsStore (live, read-only view). An empty Sheet can be set up with the colony tabs.
+// then read and edit it through SheetsStore (live). An empty Sheet can be set up with the colony tabs.
 import { CONFIG } from './config.js';
 import { initSheet, inspectSheet } from './init_sheet.js';
 import { SheetsStore } from './store/sheets.js';
 import { DATA_TABLES } from './store/rows.js';
+import { mountCages } from './ui/cages.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
@@ -135,6 +136,7 @@ async function loadSheet(id) {
   closeStore();
   $('tabs').replaceChildren();
   $('grid').replaceChildren();
+  $('cages').replaceChildren();
   show('sheet');
 
   // An empty Sheet can be set up with the colony tabs, by anyone who can edit it.
@@ -155,6 +157,7 @@ async function loadSheet(id) {
     b.onclick = () => { currentTable = t; render(); };
     tabs.append(b);
   }
+  cagesView = mountCages($('cages'), { store, status });
   store.subscribe(render);
   status('');
 }
@@ -162,21 +165,29 @@ async function loadSheet(id) {
 const VIEW_TABLES = [...DATA_TABLES, 'events'];
 let store = null;
 let currentTable = 'cages';
+let cagesView = null;
 
 function closeStore() {
   store?.stop();
   store = null;
+  cagesView?.destroy();
+  cagesView = null;
 }
 
-// Draws the current table from the store's snapshot (active rows; archived ones counted).
+// Cages: the editable Cages tab. The other tables: a plain read-only view of their rows
+// (active rows; archived ones counted) until their own tabs are built (M4, M5).
 function render() {
   if (!store) return;
   const snap = store.snapshot();
   for (const b of $('tabs').children) {
-    const rows = snap[b.dataset.table];
-    b.textContent = `${b.dataset.table} (${rows.filter((r) => !r.archived_at).length})`;
-    b.classList.toggle('on', b.dataset.table === currentTable);
+    const t = b.dataset.table;
+    const n = snap[t].filter((r) => !r.archived_at).length;
+    b.textContent = t === 'cages' ? `Cages (${n})` : `${t} (${n}, read-only)`;
+    b.classList.toggle('on', t === currentTable);
   }
+  $('cages').hidden = currentTable !== 'cages';
+  $('grid').hidden = currentTable === 'cages';
+  if (currentTable === 'cages') { cagesView?.render(); return; }
   const all = snap[currentTable];
   const active = all.filter((r) => !r.archived_at);
   const rows = currentTable === 'events' ? active.slice(-50).reverse() : active.slice(0, 50);
