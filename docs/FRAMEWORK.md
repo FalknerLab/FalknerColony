@@ -142,7 +142,7 @@ browser: review screen (proposed rows / diffs, editable) ─▶ Apply ─▶ She
 
 - **Hosting recommendation:** a Python **Cloud Run function** in the same Google Cloud project as the OAuth client. The Anthropic API key is stored in Secret Manager. Lab volume fits in the free tier, but the project needs a billing account. *Alternative:* Google Apps Script (no billing account, but weaker tooling, and it can't use the Anthropic SDK).
 - **Not an open proxy:** the function checks the caller's Google token, and accepts them only if they're on a lab allowlist (or can edit the colony Sheet). It also enforces a per-day request cap. Its CORS settings allow only the Pages origin and `http://localhost:8642`. CORS alone isn't protection (any script can call it from outside a browser), which is why the token check matters.
-- **Claude call:** the `anthropic` SDK with model `claude-opus-5-5`. The response format is a Pydantic schema per `kind` (`add`, `remove`, `mating`, `genotype`, `wean`). The prompts start from v1's `PROMPT`, `RM_PROMPT` and `BREEDER_PROMPT` in `js/photos.js` and the chart prompt in `js/genotype_update.js`.
+- **Claude call:** the `anthropic` SDK, model `claude-opus-5-6` by default (the `MODEL` setting; it needs the Anthropic organization on 30-day data retention), effort `medium`, with the server-side refusal fallback. The response format is a JSON schema per `kind` (structured outputs, `reader/schemas.py`): `add` and `remove` are written (M3); `mating`, `genotype` and `wean` come with M4 and M5. The prompts start from v1's `PROMPT`, `RM_PROMPT` and `BREEDER_PROMPT` in `js/photos.js` and the chart prompt in `js/genotype_update.js`.
 - **Stateless:** the function stores nothing. Photos and results go back to the browser, which writes to Drive.
 - **Every photo action is reviewed before anything changes, including Add** (in v1 only Remove and Genotype were). Card rules from v1 stay:
   - A blue breeding card and a white cage card with the same number merge into one mating.
@@ -193,6 +193,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 - **Domain unit tests** (most coverage): wean, split, upsert-with-kept-location, lineage, date maths, card merging. These replace most of v1's Playwright scripts.
 - **Store tests** (`tests/store.test.js`): the same suite runs against `MemoryStore` and against `SheetsStore` on a fake Sheets API (`tests/fake_sheets_api.js`), plus a manual check against a throwaway test Sheet. Until Node is installed, the tests run in a browser: start `tools/serve.ps1` and open `http://localhost:8642/tests/` (or load it in headless Edge with `--dump-dom`). `tests/harness.js` is a tiny runner that will also work under Node.
 - **Cages tab tests** (`tests/domain.test.js`, `tests/cages_ui.test.js`): the domain rules (dates, genotype colours, Cage ID and date cleaning, duplicates, filters, sorting, export), and the real Cages UI module on a `MemoryStore` in the browser DOM: add, edit, two quick edits in one row, refused values, a conflicting change by someone else, archive / restore, owner-only delete, viewers, filters, sorting, CSV and Excel export.
+- **Photo tests** (`tests/cards.test.js`, `tests/photos_ui.test.js`): the card rules (normalising a reading, new vs update, kept location, never erasing, merging a cage read twice, remove matching), the reader client's requests and error codes, and the Add / Remove review flow on a `MemoryStore` with a fake reader, including a conflicting change made before Apply. `reader/test_main.py` tests the function with Google and Claude faked (pytest; not run yet, no Python on the dev machine).
 - **E2E:** Playwright drives the app with `MemoryStore` + `FakeReader` through photo drop → review → row appears.
 - **Reader:** pytest for schema/normalisation, plus the paid `eval.py` against real photos.
 
@@ -203,7 +204,7 @@ legacy/                  v1 code, moved here once v2 reaches parity
 | M0 Skeleton | GitHub repo(s), `app/` shell, MemoryStore, test setup, Pages workflow publishing a "hello" page | — |
 | M1 Google | Cloud project + OAuth client, sign-in, Picker, `init_sheet`, SheetsStore load/write/poll, roles from Drive, nightly backup script installed by the owner | `main.js`, `store.js`, `stamp.js` |
 | M2 Cages | Cages tab: table, inline edit, filters, genotype colours, export, archive/restore (built 2026-12-22: `app/domain/`, `app/ui/cages.js`; tried on the colony Sheet the same day) | `table.js`, `filters.js`, `genotype.js`, `export.js`, `archive.js` |
-| M3 Photos | Reader function deployed, Add/Remove from photos with review, location prompt, eval | `photos.js`, `location.js` |
+| M3 Photos | Reader function deployed, Add/Remove from photos with review, location prompt, eval (written 2026-12-22, not deployed: `reader/`, `app/reader/`, `app/domain/cards.js`, `app/ui/photos.js`; deploying waits on §10) | `photos.js`, `location.js` |
 | M4 Breeding | Matings (MOC/FOC photos), litters, wean, split | `breeders.js`, `litters.js`, `wean.js`, `split.js` |
 | M5 Views | Overview, Lineage, genotype-chart update | `overview.js`, `lineage.js`, `genotype_update.js` |
 | M6 Rollout | Share the Sheet with the lab, announce the Pages URL, v1 → `legacy/` | — |
@@ -214,6 +215,7 @@ The colony starts from a **fresh, empty Sheet**. When the app opens a Sheet with
 
 - Can the External OAuth app be published with `drive.file` alone, without an "unverified app" screen? Still to check in M1. ~~Does the Picker need its own API key?~~ Answered 2026-12-16: no, only the app ID (project number). See §3 "First run".
 - The lab's Google account owns the Sheet and the Cloud project. Who pays the Cloud project's billing for the reader, and is a monthly cap wanted?
+- Before the reader is deployed (M3): which Anthropic account holds the API key (with a monthly spend limit); who may use the reader (default: anyone who can edit the colony Sheet, or an `ALLOWED_EMAILS` list); daily photo caps (defaults 200 for the lab, 100 per person); region; how to deploy (Google Cloud CLI on the dev machine, the Cloud Console, or a GitHub Action); and the model (default `claude-opus-5-6`; a cheaper one can be tried once `reader/eval.py` and sample photos exist).
 - Should original photos be kept on Drive, or discarded after reading?
 - ~~Which GitHub account owns the Pages site?~~ Decided: `FalknerLab`, so the origin registered with Google is `https://falknerlab.github.io`.
 - Should individual animals (ear tags) be searchable records, or stay as text per cage?

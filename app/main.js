@@ -6,6 +6,8 @@ import { initSheet, inspectSheet } from './init_sheet.js';
 import { SheetsStore } from './store/sheets.js';
 import { DATA_TABLES } from './store/rows.js';
 import { mountCages } from './ui/cages.js';
+import { makeReader } from './reader/client.js';
+import { fakeReader } from './reader/fake.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const LS = { cfg: 'fc.config', sheet: 'fc.sheetId' };
@@ -157,7 +159,7 @@ async function loadSheet(id) {
     b.onclick = () => { currentTable = t; render(); };
     tabs.append(b);
   }
-  cagesView = mountCages($('cages'), { store, status });
+  cagesView = mountCages($('cages'), { store, status, reader: photoReader() });
   store.subscribe(render);
   status('');
 }
@@ -327,3 +329,11 @@ $('sheet-change').onclick = () => {
 };
 
 start().catch((e) => status(`Error: ${e.message}`, true));
+
+// The photo reader: the hosted function from config.js. On localhost, `?reader=fake` uses
+// made-up readings instead, to try the review screen without the function (or any cost).
+function photoReader() {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (local && new URLSearchParams(location.search).get('reader') === 'fake') return fakeReader({ delayMs: 400 });
+  return makeReader({ url: CONFIG.READER_URL || '', getToken: () => token });
+}

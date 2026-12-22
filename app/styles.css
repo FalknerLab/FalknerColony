@@ -1,3 +1,6 @@
+/* the hidden attribute always wins over display rules below (e.g. display: flex) */
+[hidden] { display: none !important; }
+
 body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: #222; }
 header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; background: #23415f; color: #fff; }
 header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
@@ -48,3 +51,24 @@ tr.cg-archived { opacity: .65; }
 td.cg-act { padding: 0 .3rem; white-space: nowrap; }
 td.cg-act button { font-size: 12px; padding: .1rem .5rem; }
 td.cg-act button.armed { background: #b00020; color: #fff; }
+
+/* ---------- photos: Add / Remove from photos ---------- */
+.ph-bar { display: inline-flex; gap: .3rem; }
+.ph-panel { padding: .6rem; margin-bottom: .5rem; background: #f6f8f2; border: 1px solid #cfd8c2; }
+.ph-panel h3 { margin: 0 0 .4rem; font-size: 1rem; }
+.ph-loc { display: flex; gap: .8rem; flex-wrap: wrap; }
+.ph-loc label { display: flex; flex-direction: column; font-size: 12px; margin: 0; }
+.ph-progress, .ph-rm { margin: .3rem 0; padding-left: 1.2rem; }
+.ph-progress .ok { color: #1d6b2f; }
+.ph-progress .warn { color: #a05a00; }
+.ph-progress .err { color: #b00020; }
+.ph-wrap { overflow: auto; max-height: 50vh; border: 1px solid #ccc; background: #fff; }
+table.ph-review td { padding: 0 .2rem; }
+table.ph-review input:not([type=checkbox]) { border: 1px solid #ddd; padding: .15rem .25rem; font: inherit; }
+table.ph-review input[readonly] { border-color: transparent; background: transparent; }
+table.ph-review td.ph-changed input { background: #fff3c4; border-color: #e0c060; }
+table.ph-review td.ph-warn { white-space: normal; min-width: 14rem; color: #a05a00; font-size: 12px; }
+tr.ph-same { color: #777; }
+tr.ph-done td.ph-warn { color: #1d6b2f; }
+tr.ph-failed td.ph-warn { color: #b00020; }
+#cages.ph-over { outline: 3px dashed #2f6fb0; outline-offset: 4px; }

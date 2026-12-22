@@ -15,6 +15,7 @@ import {
 import { isoDate } from '../domain/dates.js';
 import { genoColor, genoLegend } from '../domain/genotype.js';
 import { version } from '../store/rows.js';
+import { mountPhotos } from './photos.js';
 
 const LIST_COLS = CAGE_COLUMNS.filter((c) => c.list);
 const ADD_COLS = CAGE_COLUMNS.filter((c) => c.type !== 'calc');
@@ -27,7 +28,7 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 
-export function mountCages(root, { store, status = () => {}, now = () => new Date(), download = saveFile } = {}) {
+export function mountCages(root, { store, reader = null, status = () => {}, now = () => new Date(), download = saveFile } = {}) {
   const uid = `cg${++mounts}`;
   const state = { filter: emptyFilter(), sort: null, archived: false };
   const trs = new Map();      // row id -> <tr>
@@ -72,13 +73,16 @@ export function mountCages(root, { store, status = () => {}, now = () => new Dat
   const tbody = table.createTBody();
   const empty = el('p', { className: 'note' });
 
+  const photoBar = el('span', { className: 'ph-bar' });
+  const photoPanel = el('div');
+
   root.replaceChildren(
     el('div', { className: 'cg-bar' },
-      addBtn, q, ...Object.values(selects), min, max, clear,
+      addBtn, photoBar, q, ...Object.values(selects), min, max, clear,
       el('label', { className: 'cg-check' }, archBox, ' Show archived cages'),
       count,
       el('span', { className: 'cg-right' }, xlsxBtn, csvBtn)),
-    roNote, form, legend,
+    roNote, form, photoPanel, legend,
     el('div', { className: 'cg-wrap' }, table),
     empty, lists,
   );
@@ -391,6 +395,8 @@ export function mountCages(root, { store, status = () => {}, now = () => new Dat
       : n ? 'No cages match the filters.'
         : state.archived ? 'No archived cages.' : `No cages yet.${store.canEdit ? ' Click "+ Add cage" to enter one.' : ''}`;
     addBtn.hidden = !store.canEdit || state.archived;
+    photoBar.hidden = state.archived || !reader;
+    photos?.render();
     if (state.archived) form.hidden = true;
     roNote.hidden = store.canEdit;
   }
@@ -411,6 +417,7 @@ export function mountCages(root, { store, status = () => {}, now = () => new Dat
   xlsxBtn.onclick = exportXlsx;
   csvBtn.onclick = exportCsv;
 
+  const photos = reader ? mountPhotos({ bar: photoBar, panel: photoPanel, dropTarget: root, store, reader, status }) : null;
   header();
   render();
   return {
